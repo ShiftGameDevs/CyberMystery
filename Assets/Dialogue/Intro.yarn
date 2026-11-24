@@ -1,0 +1,52 @@
+﻿title: Start
+---
+Takemura: You said Parker could help you remove the Relic... Does she work for a corporation?
+
+-> No idea.
+    V: Got no clue.
+    V: Evelyn was knowledgeable about the Relic. Had a large chunk of classified info.
+    V: An enigma to be sure, but she showed that slyness you get in corpo agents... You know the kind.
+    Takemura: I, too, possess this "slyness" you speak of?
+    V: You got tossed out, lumped with the outcasts, easily. Or have you forgotten?
+    Takemura: Hmm...
+-> Think so, yeah.
+    V: Wouldn't surprise me. She moves like someone on a corpo payroll.
+-> Don't think so, no.
+    V: Doubt it. Too independent for a leash.
+-> Askin' too many questions.
+    V: You're prying a lot for a guy with no badge.
+
+-> Ok, got a life to save - my own, so... #action:stand
+    <<stand_up V>>
+    V: Sorry couldn't be of any help. Don't have any time to lose, so...
+    Takemura: V, wait. I need you.
+    Takemura: Yorinobu Arasaka must answer for his crime of patricide.
+    <<jump Takemura_Hub>>
+-> Better be goin'. #action:stand
+    <<stand_up V>>
+    V: Look, I've got places to be.
+    Takemura: Wait—hear me out first.
+    <<jump Takemura_Hub>>
+===
+
+title: Takemura_Hub
+---
+-> Tell me what happened to Saburo. #yellow
+    V: Alright. Start talking.
+    <<jump Saburo_Explanation>>
+
+-> Why come to me? <<once>> #blue
+    V: You've got Arasaka training. Why drag a merc into this?
+    Takemura: Because I am hunted, and you are the only witness.
+    <<jump Takemura_Hub>>
+
+-> What's in it for me? <<once>> #blue
+    V: Last I checked, taking on Arasaka doesn't cure a bullet in the head.
+    Takemura: Helman can remove the Relic. I can deliver him to you.
+    <<jump Takemura_Hub>>
+===
+
+title: Saburo_Explanation
+---
+Takemura: Yorinobu murdered his own father at Konpeki Plaza.
+===
