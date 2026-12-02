@@ -83,18 +83,30 @@ public class SitController : MonoBehaviour
         }
     }
 
+    // Yarn keeps command handlers in one global list shared by every scene, so the handler is
+    // registered only once per game session and always forwards to the SitController that is
+    // currently in the scene. (Registering per scene broke after reloading the scene.)
+    private static SitController current;
+    private static bool standUpRegistered;
+
     private void OnEnable()
     {
-        // Registered as a lambda on purpose: Yarn treats a plain method on a component as an
-        // "instance" command (<<stand_up ObjectName param>>), which breaks <<stand_up V>>.
-        if (dialogueRunner != null)
-            dialogueRunner.AddCommandHandler<string>("stand_up", (string character) => { OnStandUpCommand(character); });
+        current = this;
+        if (!standUpRegistered)
+        {
+            // A lambda on purpose: Yarn treats a plain method on a component as an "instance"
+            // command (<<stand_up ObjectName param>>), which would break <<stand_up V>>.
+            ActionInvoker.AddCommandHandler("stand_up", new System.Action<string>(character =>
+            {
+                if (current != null) current.OnStandUpCommand(character);
+            }));
+            standUpRegistered = true;
+        }
     }
 
     private void OnDisable()
     {
-        if (dialogueRunner != null)
-            dialogueRunner.RemoveCommandHandler("stand_up");
+        if (current == this) current = null;
     }
 
     private bool wasInDialogue;
