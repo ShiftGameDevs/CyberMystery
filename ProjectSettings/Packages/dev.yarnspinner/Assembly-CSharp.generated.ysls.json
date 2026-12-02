@@ -1,7 +1,7 @@
 {
 "version":3,
 "commands":[
-{"yarnName":"stand_up","definitionName":"lambda expression","fileName":"MoCap Game\\Assets\\Scripts\\SitController.cs","language":"csharp","async":false,"containsErrors":false,"errorCodes":["YS1021"],"location":{"start":{"line":90,"character":65},"end":{"line":90,"character":119}},"parameters":[{"name":"character","isParamsArray":false,"type":"string"}]}
+{"yarnName":"stand_up","definitionName":"lambda expression","fileName":"CyberMystery\\Assets\\Scripts\\SitController.cs","language":"csharp","async":false,"containsErrors":false,"errorCodes":["YS1021"],"location":{"start":{"line":90,"character":65},"end":{"line":90,"character":119}},"parameters":[{"name":"character","isParamsArray":false,"type":"string"}]}
 ],
 "functions":[
 
