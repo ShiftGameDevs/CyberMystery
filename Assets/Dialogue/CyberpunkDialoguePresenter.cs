@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Linq;
+using System.Threading;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -70,7 +71,9 @@ public class CyberpunkDialoguePresenter : DialoguePresenterBase
 #endif
     }
 
-    public override YarnTask OnDialogueStartedAsync()
+    // Yarn Spinner 3.3+ calls the CancellationToken versions of these two methods;
+    // the old no-argument versions are never called, so the UI was never cleared or hidden.
+    public override YarnTask OnDialogueStartedAsync(CancellationToken token)
     {
         if (dialogueRoot != null)
             dialogueRoot.SetActive(true);
@@ -79,7 +82,7 @@ public class CyberpunkDialoguePresenter : DialoguePresenterBase
         return YarnTask.CompletedTask;
     }
 
-    public override YarnTask OnDialogueCompleteAsync()
+    public override YarnTask OnDialogueCompleteAsync(CancellationToken token)
     {
         ClearText();
 
