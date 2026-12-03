@@ -1,169 +1,73 @@
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering.HighDefinition;
 
 /// <summary>
-/// Real-time mirror reflections for flat water (puddles) in URP.
+/// Real-time mirror reflections for puddles in HDRP.
 ///
-/// A hidden second camera renders the scene mirrored across a horizontal plane at this
-/// object's height, into a texture the Puddle shader reads (_PlanarReflectionTexture).
+/// Sets up an HDRP Planar Reflection Probe on this object. The mirror plane is this object's
+/// height (facing up). Shiny surfaces inside the area, like the puddle decals from
+/// PuddleGenerator, show the reflection automatically. Fresnel, lighting and fog are handled by HDRP.
 ///
-/// Put this on an object at ground level (the PuddleGenerator object is a good place).
-/// Everything reflected must be on one of the Reflect Layers.
+/// Put this on an object at ground level (the PuddleGenerator object, which keeps the area in sync).
 /// </summary>
-[DefaultExecutionOrder(10000)] // run after camera scripts, so the reflection matches this frame's view
+[ExecuteAlways, DisallowMultipleComponent]
 public class PlanarReflection : MonoBehaviour
 {
-    [Tooltip("Camera to reflect. Empty = the main camera.")]
-    [SerializeField] private Camera targetCamera;
+    [Tooltip("Size of the reflecting area in metres (X, Z), centred on this object. PuddleGenerator sets this for you.")]
+    [SerializeField] private Vector2 areaSize = new Vector2(30f, 30f);
 
-    [Tooltip("Reflection texture size compared to the screen. Lower = faster, blurrier.")]
-    [Range(0.1f, 1f)]
-    [SerializeField] private float resolutionScale = 0.5f;
+    [Tooltip("How far above and below the mirror plane surfaces still get the reflection.")]
+    [SerializeField] private float influenceHeight = 1f;
 
-    [Tooltip("Layers that show up in reflections. Leave Water (the puddles themselves) and UI out.")]
-    [SerializeField] private LayerMask reflectLayers = ~((1 << 4) | (1 << 5));
+    [Tooltip("Reflection fades out over this distance at the edges of the area.")]
+    [SerializeField] private float edgeBlend = 1f;
 
-    [Tooltip("Shadows in the reflection. Looks nicer, costs more.")]
-    [SerializeField] private bool reflectShadows = false;
+    [Tooltip("Layers that show up in reflections. Leave UI out.")]
+    [SerializeField] private LayerMask reflectLayers = ~(1 << 5);
 
-    [Tooltip("Nudges the mirror plane to hide seams where objects touch the water.")]
-    [SerializeField] private float clipPlaneOffset = 0.02f;
+    [Tooltip("Brightness of the reflection. 1 = physically correct (subtle when looking down). " +
+             "Raise it for stylised, mirror-like puddles. Also affects other shiny surfaces in the area.")]
+    [Range(0f, 10f)]
+    [SerializeField] private float intensity = 1.5f;
 
-    private static readonly int ReflectionTexId = Shader.PropertyToID("_PlanarReflectionTexture");
+    [Tooltip("Off = reflected objects aren't fogged (fog is still applied once when you look at the puddle). " +
+             "Keeps neon reflections bright in heavy fog.")]
+    [SerializeField] private bool fogInReflection = false;
 
-    private Camera reflectionCamera;
-    private RenderTexture reflectionTexture;
+    private void OnEnable() => Apply(true);
+    private void OnValidate() => Apply(false); // can't add components during OnValidate
 
-    private void OnEnable()
+    public void SetArea(Vector2 size)
     {
-        RenderPipelineManager.beginCameraRendering += OnBeginCamera;
-        RenderPipelineManager.endCameraRendering += OnEndCamera;
+        areaSize = size;
+        Apply(true);
     }
 
-    private void OnDisable()
+    private void Apply(bool allowAdd)
     {
-        RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
-        RenderPipelineManager.endCameraRendering -= OnEndCamera;
-        GL.invertCulling = false;
-
-        if (reflectionCamera != null) DestroySafe(reflectionCamera.gameObject);
-        if (reflectionTexture != null) { reflectionTexture.Release(); DestroySafe(reflectionTexture); }
-        reflectionCamera = null;
-        reflectionTexture = null;
-        Shader.SetGlobalTexture(ReflectionTexId, Texture2D.blackTexture);
-    }
-
-    private void LateUpdate()
-    {
-        Camera src = targetCamera != null ? targetCamera : Camera.main;
-        if (src == null) return;
-
-        EnsureResources(src);
-
-        Vector3 planePos = transform.position;
-        Vector3 normal = Vector3.up;
-
-        // Nothing to reflect if the camera is below the water
-        bool above = Vector3.Dot(src.transform.position - planePos, normal) > 0.01f;
-        reflectionCamera.enabled = above;
-        if (!above) return;
-
-        // Match the main camera's lens
-        reflectionCamera.orthographic = src.orthographic;
-        reflectionCamera.orthographicSize = src.orthographicSize;
-        reflectionCamera.fieldOfView = src.fieldOfView;
-        reflectionCamera.aspect = src.aspect;
-        reflectionCamera.nearClipPlane = src.nearClipPlane;
-        reflectionCamera.farClipPlane = src.farClipPlane;
-        reflectionCamera.clearFlags = src.clearFlags;
-        reflectionCamera.backgroundColor = src.backgroundColor;
-        reflectionCamera.cullingMask = reflectLayers;
-
-        // Mirror the view across the water plane
-        float d = -Vector3.Dot(normal, planePos) - clipPlaneOffset;
-        var plane = new Vector4(normal.x, normal.y, normal.z, d);
-        Matrix4x4 reflection = CalculateReflectionMatrix(plane);
-
-        reflectionCamera.transform.position = reflection.MultiplyPoint(src.transform.position);
-        reflectionCamera.worldToCameraMatrix = src.worldToCameraMatrix * reflection;
-
-        // Clip away everything below the water so it doesn't show up in the reflection
-        Vector4 clipPlane = CameraSpacePlane(reflectionCamera, planePos, normal);
-        reflectionCamera.projectionMatrix = src.CalculateObliqueMatrix(clipPlane);
-
-        Shader.SetGlobalTexture(ReflectionTexId, reflectionTexture);
-    }
-
-    private void EnsureResources(Camera src)
-    {
-        int width = Mathf.Max(16, Mathf.RoundToInt(src.pixelWidth * resolutionScale));
-        int height = Mathf.Max(16, Mathf.RoundToInt(src.pixelHeight * resolutionScale));
-
-        if (reflectionTexture == null || reflectionTexture.width != width || reflectionTexture.height != height)
+        var probe = GetComponent<PlanarReflectionProbe>();
+        if (probe == null)
         {
-            if (reflectionTexture != null) { reflectionTexture.Release(); DestroySafe(reflectionTexture); }
-            reflectionTexture = new RenderTexture(width, height, 24, RenderTextureFormat.DefaultHDR)
-            {
-                name = "Planar Reflection",
-                useMipMap = false,
-                hideFlags = HideFlags.DontSave
-            };
-            reflectionTexture.Create();
-            if (reflectionCamera != null) reflectionCamera.targetTexture = reflectionTexture;
+            if (!allowAdd) return;
+            probe = gameObject.AddComponent<PlanarReflectionProbe>();
         }
 
-        if (reflectionCamera == null)
-        {
-            var go = new GameObject("Planar Reflection Camera") { hideFlags = HideFlags.HideAndDontSave };
-            reflectionCamera = go.AddComponent<Camera>();
-            reflectionCamera.targetTexture = reflectionTexture;
-            reflectionCamera.depth = src.depth - 10; // render before the main camera
+        if (probe.mode != ProbeSettings.Mode.Realtime) probe.mode = ProbeSettings.Mode.Realtime;
+        probe.realtimeMode = ProbeSettings.RealtimeMode.EveryFrame;
+        probe.settingsRaw.cameraSettings.culling.cullingMask = reflectLayers;
+        probe.multiplier = intensity;
 
-            var data = reflectionCamera.GetUniversalAdditionalCameraData();
-            data.renderPostProcessing = false;
-            data.renderShadows = reflectShadows;
-            data.requiresColorTexture = false;
-            data.requiresDepthTexture = false;
-            data.antialiasing = AntialiasingMode.None;
-        }
-    }
+        // Override just the fog frame setting for the reflection camera
+        ref var cam = ref probe.settingsRaw.cameraSettings;
+        cam.customRenderingSettings = true;
+        cam.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.AtmosphericScattering] = true;
+        cam.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.AtmosphericScattering, fogInReflection);
 
-    // A mirrored view flips which side of each triangle faces the camera, so flip culling
-    // while the reflection camera renders
-    private void OnBeginCamera(ScriptableRenderContext context, Camera cam)
-    {
-        if (cam == reflectionCamera) GL.invertCulling = true;
-    }
-
-    private void OnEndCamera(ScriptableRenderContext context, Camera cam)
-    {
-        if (cam == reflectionCamera) GL.invertCulling = false;
-    }
-
-    private Vector4 CameraSpacePlane(Camera cam, Vector3 pos, Vector3 normal)
-    {
-        Vector3 offsetPos = pos + normal * clipPlaneOffset;
-        Matrix4x4 m = cam.worldToCameraMatrix;
-        Vector3 camPos = m.MultiplyPoint(offsetPos);
-        Vector3 camNormal = m.MultiplyVector(normal).normalized;
-        return new Vector4(camNormal.x, camNormal.y, camNormal.z, -Vector3.Dot(camPos, camNormal));
-    }
-
-    private static Matrix4x4 CalculateReflectionMatrix(Vector4 p)
-    {
-        var m = Matrix4x4.identity;
-        m.m00 = 1f - 2f * p.x * p.x; m.m01 = -2f * p.x * p.y;      m.m02 = -2f * p.x * p.z;      m.m03 = -2f * p.w * p.x;
-        m.m10 = -2f * p.y * p.x;      m.m11 = 1f - 2f * p.y * p.y; m.m12 = -2f * p.y * p.z;      m.m13 = -2f * p.w * p.y;
-        m.m20 = -2f * p.z * p.x;      m.m21 = -2f * p.z * p.y;      m.m22 = 1f - 2f * p.z * p.z; m.m23 = -2f * p.w * p.z;
-        m.m30 = 0f; m.m31 = 0f; m.m32 = 0f; m.m33 = 1f;
-        return m;
-    }
-
-    private static void DestroySafe(Object obj)
-    {
-        if (obj == null) return;
-        if (Application.isPlaying) Destroy(obj);
-        else DestroyImmediate(obj);
+        var influence = probe.influenceVolume;
+        influence.shape = InfluenceShape.Box;
+        influence.boxSize = new Vector3(Mathf.Max(0.1f, areaSize.x), Mathf.Max(0.1f, influenceHeight), Mathf.Max(0.1f, areaSize.y));
+        float blend = Mathf.Clamp(edgeBlend, 0f, Mathf.Min(areaSize.x, areaSize.y) * 0.5f);
+        influence.boxBlendDistancePositive = new Vector3(blend, 0f, blend);
+        influence.boxBlendDistanceNegative = new Vector3(blend, 0f, blend);
     }
 }
