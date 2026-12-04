@@ -56,6 +56,9 @@ public class SitController : MonoBehaviour
     [SerializeField] private bool endDialogueOnStandUp = true;
 
     public bool IsSitting { get; private set; }
+
+    /// <summary>The stool the player is sitting on (null when standing).</summary>
+    public SitSpot CurrentSpot { get; private set; }
     public bool InDialogue => dialogueRunner != null && dialogueRunner.IsDialogueRunning;
 
     private CharacterController controller;
@@ -186,6 +189,7 @@ public class SitController : MonoBehaviour
         if (animator != null) animator.SetBool(sittingHash, true);
 
         // Slide onto the stool's sit point
+        CurrentSpot = spot;
         if (spot != null)
         {
             // Stop the stool's colliders from shoving the character away when it stands up
@@ -264,6 +268,7 @@ public class SitController : MonoBehaviour
         // Stay frozen if the conversation is still going; OnDialogueEnded frees the player
         if (movementScript != null && !InDialogue) movementScript.enabled = true;
         IsSitting = false;
+        CurrentSpot = null;
         busy = false;
 
         // Keep ignoring the stool until the character has walked clear of it

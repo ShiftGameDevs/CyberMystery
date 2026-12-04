@@ -13,6 +13,10 @@ public class SitSpot : MonoBehaviour
     [Tooltip("Yarn node to start when the player sits here (e.g. \"Start\"). Leave empty for no dialogue.")]
     public string dialogueNode = "Start";
 
+    [Tooltip("Who the player talks to here. The conversation camera frames this over the player's shoulder. " +
+             "Use the NPC, or an empty object placed at the NPC's face for exact framing.")]
+    public Transform lookAt;
+
     [Tooltip("Only start the dialogue the first time the player sits here.")]
     public bool talkOnlyOnce = false;
 
